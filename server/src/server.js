@@ -62,10 +62,25 @@ if (process.env.NODE_ENV !== 'production') {
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
+// Ensure database is connected for every request in serverless environments
+app.use(async (req, res, next) => {
+  try {
+    await connectDB();
+    next();
+  } catch (err) {
+    console.error('Database connection middleware failed:', err.message);
+    res.status(500).json({
+      success: false,
+      message: 'Database connection failed. Please ensure MONGODB_URI is configured.',
+      error: process.env.NODE_ENV !== 'production' ? err.message : undefined,
+    });
+  }
+});
+
 // Rate limiting for public API endpoints
 const limiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 300, // limit each IP to 300 requests per window
+  windowMs: 15 * 60 * 1000,
+  max: 300,
   standardHeaders: true,
   legacyHeaders: false,
   message: {
@@ -82,6 +97,8 @@ app.get('/api/health', (req, res) => {
     platform: 'SalonPerks API',
     uptime: process.uptime(),
     timestamp: new Date().toISOString(),
+    environment: process.env.NODE_ENV || 'development',
+    serverless: !!process.env.VERCEL,
   });
 });
 
@@ -107,27 +124,30 @@ app.use(errorHandler);
 
 const PORT = process.env.PORT || 5001;
 
-const startServer = async () => {
-  try {
-    await connectDB();
+// Only start standalone HTTP server when not in a serverless function (e.g. Vercel)
+if (!process.env.VERCEL) {
+  const startServer = async () => {
+    try {
+      await connectDB();
 
-    // Auto-seed if database is brand new so that the app is immediately testable
-    const userCount = await User.countDocuments();
-    if (userCount === 0) {
-      console.log('🆕 Fresh database detected. Auto-seeding initial demo data...');
-      await seedDatabase();
+      // Auto-seed if database is brand new so that the app is immediately testable
+      const userCount = await User.countDocuments();
+      if (userCount === 0) {
+        console.log('🆕 Fresh database detected. Auto-seeding initial demo data...');
+        await seedDatabase();
+      }
+
+      app.listen(PORT, () => {
+        console.log(`✨ SalonPerks Server running in ${process.env.NODE_ENV || 'development'} mode on port ${PORT}`);
+        console.log(`🔗 Health check: http://localhost:${PORT}/api/health`);
+      });
+    } catch (err) {
+      console.error('Failed to start SalonPerks server:', err);
+      process.exit(1);
     }
+  };
 
-    app.listen(PORT, () => {
-      console.log(`✨ SalonPerks Server running in ${process.env.NODE_ENV || 'development'} mode on port ${PORT}`);
-      console.log(`🔗 Health check: http://localhost:${PORT}/api/health`);
-    });
-  } catch (err) {
-    console.error('Failed to start SalonPerks server:', err);
-    process.exit(1);
-  }
-};
-
-startServer();
+  startServer();
+}
 
 export default app;
