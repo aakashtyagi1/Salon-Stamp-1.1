@@ -9,56 +9,50 @@ if (!cached) {
 let memoryServer = null;
 
 export const connectDB = async () => {
-  // If already connected in serverless cache, return existing connection
-  if (cached.conn) {
+  // If already connected in cache, return existing connection
+  if (cached.conn && mongoose.connection.readyState === 1) {
     return cached.conn;
   }
 
   let mongoUri = process.env.MONGODB_URI;
 
-  // If no Atlas URI provided and not running on Vercel, use local memory server for zero-config dev
-  if (!mongoUri || mongoUri.trim() === '') {
-    if (process.env.VERCEL) {
-      throw new Error(
-        'MONGODB_URI environment variable is missing on Vercel! Please add your MongoDB Atlas connection string in your Vercel Project Settings.'
-      );
-    }
-
-    console.log('ℹ️  No MONGODB_URI provided. Initializing local MongoDB Memory Server...');
+  if (mongoUri && mongoUri.trim() !== '') {
     try {
-      if (!memoryServer) {
-        const { MongoMemoryServer } = await import('mongodb-memory-server');
-        memoryServer = await MongoMemoryServer.create();
+      console.log('🔄 Connecting to MongoDB Atlas cluster...');
+      const conn = await mongoose.connect(mongoUri, {
+        serverSelectionTimeoutMS: 5000,
+      });
+      console.log(`✨ Successfully connected to MongoDB Atlas: ${conn.connection.host}`);
+      cached.conn = conn;
+      return conn;
+    } catch (atlasErr) {
+      console.error(`⚠️ MongoDB Atlas connection error (${atlasErr.message}).`);
+      if (process.env.VERCEL) {
+        throw atlasErr;
       }
-      mongoUri = memoryServer.getUri();
-      console.log(`✅ Local In-Memory MongoDB running at: ${mongoUri}`);
-    } catch (memErr) {
-      console.warn('⚠️ Could not start mongodb-memory-server, trying standard localhost:27017/salonperks', memErr.message);
-      mongoUri = 'mongodb://127.0.0.1:27017/salonperks';
+      console.log('🔄 Falling back to automated in-memory database for local development...');
     }
   }
 
-  if (!cached.promise) {
-    const opts = {
-      bufferCommands: false,
-      serverSelectionTimeoutMS: 10000,
-      autoIndex: true,
-    };
-
-    cached.promise = mongoose.connect(mongoUri, opts).then((mongooseInstance) => {
-      console.log(`✨ Connected to MongoDB Atlas / Database: ${mongooseInstance.connection.host}`);
-      return mongooseInstance;
-    });
+  // Local fallback (when MONGODB_URI is empty or Atlas auth failed during local testing)
+  if (!memoryServer) {
+    try {
+      const { MongoMemoryServer } = await import('mongodb-memory-server');
+      memoryServer = await MongoMemoryServer.create();
+      const localUri = memoryServer.getUri();
+      console.log(`✅ Local In-Memory Database running at: ${localUri}`);
+      const localConn = await mongoose.connect(localUri);
+      cached.conn = localConn;
+      return localConn;
+    } catch (memErr) {
+      console.warn('⚠️ Could not start memory server, attempting localhost:27017', memErr.message);
+      const fallbackConn = await mongoose.connect('mongodb://127.0.0.1:27017/salonperks');
+      cached.conn = fallbackConn;
+      return fallbackConn;
+    }
   }
 
-  try {
-    cached.conn = await cached.promise;
-    return cached.conn;
-  } catch (err) {
-    cached.promise = null;
-    console.error(`❌ MongoDB connection error: ${err.message}`);
-    throw err;
-  }
+  return cached.conn;
 };
 
 export const closeDB = async () => {
