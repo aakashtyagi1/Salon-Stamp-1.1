@@ -1,5 +1,6 @@
 import { Salon } from '../models/Salon.js';
 import { Reward } from '../models/Reward.js';
+import { isDbConnected, getMemoryStore } from '../utils/memoryStore.js';
 
 /**
  * Public Salon Profile Lookup by slug (Used when QR code is scanned)
@@ -8,11 +9,37 @@ import { Reward } from '../models/Reward.js';
 export const getPublicSalonBySlug = async (req, res, next) => {
   try {
     const { slug } = req.params;
+    const cleanSlug = slug.toLowerCase().trim();
 
-    const salon = await Salon.findOne({
-      slug: slug.toLowerCase().trim(),
-      isActive: true,
-    }).select('-staffSecretPin -ownerId');
+    if (isDbConnected()) {
+      const salon = await Salon.findOne({
+        slug: cleanSlug,
+        isActive: true,
+      }).select('-staffSecretPin -ownerId');
+
+      if (!salon) {
+        return res.status(404).json({
+          success: false,
+          message: 'Salon not found or currently unavailable.',
+        });
+      }
+
+      const rewards = await Reward.find({ salonId: salon._id, isActive: true })
+        .select('title description category stampsRequired estimatedValue iconName isDefault')
+        .sort({ isDefault: -1, stampsRequired: 1 });
+
+      return res.json({
+        success: true,
+        salon,
+        rewards,
+      });
+    }
+
+    // Memory Store fallback
+    const store = await getMemoryStore();
+    const salon = store.salons.find(
+      (s) => s.slug.toLowerCase() === cleanSlug && s.isActive
+    );
 
     if (!salon) {
       return res.status(404).json({
@@ -21,14 +48,15 @@ export const getPublicSalonBySlug = async (req, res, next) => {
       });
     }
 
-    // Get active rewards for this salon to showcase
-    const rewards = await Reward.find({ salonId: salon._id, isActive: true })
-      .select('title description category stampsRequired estimatedValue iconName isDefault')
-      .sort({ isDefault: -1, stampsRequired: 1 });
+    const rewards = store.rewards.filter(
+      (r) => (r.salonId === salon._id || r.salonId === salon.id) && r.isActive
+    );
+
+    const { staffSecretPin, ownerId, ...safeSalon } = salon;
 
     res.json({
       success: true,
-      salon,
+      salon: safeSalon,
       rewards,
     });
   } catch (err) {
@@ -49,7 +77,6 @@ export const submitContact = async (req, res) => {
     });
   }
 
-  // In production, can dispatch email via SendGrid/Resend
   console.log(`📩 Contact Form Received: From: ${name} (${email}), Salon: ${salonName || 'N/A'}, Phone: ${phone || 'N/A'}`);
 
   res.json({

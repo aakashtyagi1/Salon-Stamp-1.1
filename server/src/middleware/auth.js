@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import { User } from '../models/User.js';
+import { isDbConnected, getMemoryStore } from '../utils/memoryStore.js';
 
 export const protect = async (req, res, next) => {
   let token;
@@ -24,7 +25,13 @@ export const protect = async (req, res, next) => {
       process.env.JWT_SECRET || 'salonperks_super_secret_jwt_key_2026_luxury_beauty'
     );
 
-    const user = await User.findById(decoded.id).select('-password');
+    let user = null;
+    if (isDbConnected()) {
+      user = await User.findById(decoded.id).select('-password');
+    } else {
+      const store = await getMemoryStore();
+      user = store.users.find((u) => u._id === decoded.id || u.id === decoded.id);
+    }
 
     if (!user) {
       return res.status(401).json({

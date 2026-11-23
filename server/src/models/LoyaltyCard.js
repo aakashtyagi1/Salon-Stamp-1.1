@@ -56,6 +56,5 @@ const loyaltyCardSchema = new mongoose.Schema(
 
 // Compound index to look up active card quickly
 loyaltyCardSchema.index({ customerId: 1, salonId: 1, cycleNumber: 1 });
-loyaltyCardSchema.index({ cardToken: 1 });
 
 export const LoyaltyCard = mongoose.model('LoyaltyCard', loyaltyCardSchema);

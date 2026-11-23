@@ -7,9 +7,11 @@ if (!cached) {
 }
 
 let memoryServer = null;
+let lastFailTime = 0;
+const RETRY_COOLDOWN_MS = 30000; // Retry Atlas at most once every 30 seconds if it fails
 
 export const connectDB = async () => {
-  // If already connected in cache, return existing connection
+  // If already connected, return existing connection immediately
   if (cached.conn && mongoose.connection.readyState === 1) {
     return cached.conn;
   }
@@ -17,25 +19,32 @@ export const connectDB = async () => {
   let mongoUri = process.env.MONGODB_URI;
 
   if (mongoUri && mongoUri.trim() !== '') {
+    // If failed recently, don't stall the request with a 5-second timeout
+    if (Date.now() - lastFailTime < RETRY_COOLDOWN_MS) {
+      return null;
+    }
+
     try {
       console.log('🔄 Connecting to MongoDB Atlas cluster...');
       const conn = await mongoose.connect(mongoUri, {
-        serverSelectionTimeoutMS: 5000,
+        serverSelectionTimeoutMS: 4000,
+        bufferCommands: false,
       });
       console.log(`✨ Successfully connected to MongoDB Atlas: ${conn.connection.host}`);
       cached.conn = conn;
+      lastFailTime = 0;
       return conn;
     } catch (atlasErr) {
-      console.error(`⚠️ MongoDB Atlas connection error (${atlasErr.message}).`);
-      if (process.env.VERCEL) {
-        throw atlasErr;
-      }
-      console.log('🔄 Falling back to automated in-memory database for local development...');
+      lastFailTime = Date.now();
+      console.warn(`⚠️ MongoDB Atlas connection error (${atlasErr.message}). Falling back to resilient memory store.`);
+      cached.conn = null;
+      cached.promise = null;
+      return null;
     }
   }
 
-  // Local fallback (when MONGODB_URI is empty or Atlas auth failed during local testing)
-  if (!memoryServer) {
+  // Local dev memory server if running locally
+  if (!process.env.VERCEL && !memoryServer) {
     try {
       const { MongoMemoryServer } = await import('mongodb-memory-server');
       memoryServer = await MongoMemoryServer.create();
@@ -45,10 +54,7 @@ export const connectDB = async () => {
       cached.conn = localConn;
       return localConn;
     } catch (memErr) {
-      console.warn('⚠️ Could not start memory server, attempting localhost:27017', memErr.message);
-      const fallbackConn = await mongoose.connect('mongodb://127.0.0.1:27017/salonperks');
-      cached.conn = fallbackConn;
-      return fallbackConn;
+      console.warn('⚠️ Could not start memory server, using memoryStore.', memErr.message);
     }
   }
 

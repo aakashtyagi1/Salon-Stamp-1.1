@@ -61,7 +61,6 @@ const redemptionSchema = new mongoose.Schema(
 );
 
 redemptionSchema.index({ salonId: 1, status: 1 });
-redemptionSchema.index({ redemptionCode: 1 });
 redemptionSchema.index({ customerId: 1, salonId: 1 });
 
 export const Redemption = mongoose.model('Redemption', redemptionSchema);
