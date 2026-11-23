@@ -147,7 +147,7 @@ export const registerSalonOwner = async (req, res, next) => {
     const userId = 'usr_' + crypto.randomBytes(4).toString('hex');
     const salonId = 'sln_' + crypto.randomBytes(4).toString('hex');
     const scanUrl = `${clientBaseUrl}/s/${uniqueSlug}`;
-    const qrDataUrl = await generateQRCodeDataUrl(scanUrl);
+    const qrCodeDataUrl = await generateQRCodeDataUrl(scanUrl);
     const hashedPassword = await bcrypt.hash(password, 10);
 
     const newUser = {
@@ -173,7 +173,7 @@ export const registerSalonOwner = async (req, res, next) => {
       email: cleanEmail,
       address: { street: address || '', city: city || '' },
       tagline: tagline || 'Where Beauty Meets Luxury & Care',
-      qrCodeDataUrl: qrDataUrl,
+      qrCodeDataUrl,
       stampsRequired: 7,
       defaultReward: {
         title: defaultRewardTitle || 'Free Luxury Hair Spa & Scalp Massage',
