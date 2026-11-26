@@ -32,7 +32,8 @@ export const SalonSidebar = () => {
     { name: 'Settings & Services', path: '/dashboard/settings', icon: Settings },
   ];
 
-  const scanUrl = salon?.slug ? `/s/${salon.slug}` : '/s/glamour-haven';
+  const nameParam = salon?.name ? `?n=${encodeURIComponent(salon.name)}` : '';
+  const scanUrl = salon?.slug ? `/s/${salon.slug}${nameParam}` : '/s/glamour-haven';
 
   return (
     <aside className="w-64 bg-[#0E0E12] border-r border-champagne-500/15 flex flex-col justify-between h-screen sticky top-0">

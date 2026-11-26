@@ -24,7 +24,8 @@ export const SalonQrPosterPage = () => {
   const posterRef = useRef(null);
 
   const clientBaseUrl = window.location.origin;
-  const scanUrl = `${clientBaseUrl}/s/${salon?.slug || 'glamour-haven'}`;
+  const nameParam = salon?.name ? `?n=${encodeURIComponent(salon.name)}` : '';
+  const scanUrl = `${clientBaseUrl}/s/${salon?.slug || 'glamour-haven'}${nameParam}`;
 
   const handleCopyLink = () => {
     navigator.clipboard.writeText(scanUrl);

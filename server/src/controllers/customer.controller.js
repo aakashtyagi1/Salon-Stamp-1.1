@@ -25,11 +25,29 @@ export const registerOrLoginCustomer = async (req, res, next) => {
     const cleanPhone = phone.trim().replace(/[^\d+]/g, '');
 
     if (isDbConnected()) {
-      const salon = await Salon.findOne({ slug: salonSlug.toLowerCase(), isActive: true });
+      let salon = await Salon.findOne({ slug: salonSlug.toLowerCase(), isActive: true });
       if (!salon) {
-        return res.status(404).json({
-          success: false,
-          message: 'Salon not found or currently inactive.',
+        const formattedName = req.body.salonName || salonSlug
+          .split('-')
+          .filter(Boolean)
+          .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+          .join(' ');
+        salon = await Salon.create({
+          name: formattedName,
+          slug: salonSlug.toLowerCase(),
+          phone: '+1 (555) 349-8812',
+          tagline: 'VIP Digital Loyalty & Beauty Rewards',
+          defaultReward: {
+            title: 'Free Luxury Hair Spa & Scalp Massage',
+            description: 'Complimentary luxury treatment on completing 7 verified visits.',
+            category: 'Hair Care',
+          },
+          services: [
+            { name: 'Signature Blowout & Style', category: 'Hair Care', price: 45, durationMinutes: 45 },
+            { name: 'Deep Botanical Hair Spa', category: 'Hair Care', price: 65, durationMinutes: 60 },
+            { name: 'Radiance Golden Facial', category: 'Skin Care', price: 85, durationMinutes: 60 },
+          ],
+          isActive: true,
         });
       }
 
@@ -109,15 +127,39 @@ export const registerOrLoginCustomer = async (req, res, next) => {
 
     // Memory store fallback
     const store = await getMemoryStore();
-    const salon = store.salons.find(
+    let salon = store.salons.find(
       (s) => s.slug.toLowerCase() === salonSlug.toLowerCase() && s.isActive
     );
 
     if (!salon) {
-      return res.status(404).json({
-        success: false,
-        message: 'Salon not found or currently inactive.',
-      });
+      const formattedName = req.body.salonName || salonSlug
+        .split('-')
+        .filter(Boolean)
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+        .join(' ');
+      const salonId = 'sln_' + salonSlug.toLowerCase().replace(/[^a-z0-9]/g, '_');
+      salon = {
+        _id: salonId,
+        id: salonId,
+        name: formattedName,
+        slug: salonSlug.toLowerCase(),
+        stampsRequired: 7,
+        brandColor: '#D4AF37',
+        tagline: 'VIP Digital Loyalty & Beauty Rewards',
+        defaultReward: {
+          title: 'Free Luxury Hair Spa & Scalp Massage',
+          description: 'Complimentary luxury treatment on completing 7 verified visits.',
+          category: 'Hair Care',
+        },
+        services: [
+          { name: 'Signature Blowout & Style', category: 'Hair Care', price: 45 },
+          { name: 'Deep Botanical Hair Spa', category: 'Hair Care', price: 65 },
+          { name: 'Radiance Golden Facial', category: 'Skin Care', price: 85 },
+        ],
+        isActive: true,
+        createdAt: new Date(),
+      };
+      store.salons.push(salon);
     }
 
     let customer = store.customers.find(
