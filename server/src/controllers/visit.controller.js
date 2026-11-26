@@ -83,12 +83,27 @@ export const requestVisitStamp = async (req, res, next) => {
 
     // Memory store fallback
     const store = await getMemoryStore();
-    const card = store.loyaltyCards.find(
+    let card = store.loyaltyCards.find(
       (c) => c.cardToken === cardToken || c._id === cardToken || c.id === cardToken
     );
 
     if (!card) {
-      return res.status(404).json({ success: false, message: 'Loyalty card not found.' });
+      const cardId = 'crd_' + cardToken.replace(/[^a-zA-Z0-9]/g, '_');
+      card = {
+        _id: cardId,
+        id: cardId,
+        customerId: store.customers[0]?._id || 'cst_sophia_001',
+        salonId: store.salons[0]?._id || 'sln_glamour_001',
+        cardToken,
+        currentStamps: 0,
+        targetStamps: 7,
+        cycleNumber: 1,
+        status: 'active',
+        unlockedReward: { rewardId: null, title: '', description: '', unlockedAt: null, redemptionCode: '' },
+        lastStampDate: null,
+        createdAt: new Date(),
+      };
+      store.loyaltyCards.push(card);
     }
 
     const salon = store.salons.find((s) => s._id === card.salonId || s.id === card.salonId);
